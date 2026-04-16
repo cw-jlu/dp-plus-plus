@@ -1,0 +1,49 @@
+services:
+  # MySQL 数据库，支持分库分表自动初始化
+  hmdp-mysql:
+    image: mysql:8.0
+    container_name: hmdp-mysql
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+    ports:
+      - "3307:3306"
+    volumes:
+      - ./sql:/docker-entrypoint-initdb.d
+      - hmdp-mysql-data:/var/lib/mysql
+    command: --default-authentication-plugin=mysql_native_password
+
+  # Redis 缓存与分布式锁支持
+  hmdp-redis:
+    image: redis:latest
+    container_name: hmdp-redis
+    restart: always
+    ports:
+      - "6379:6379"
+    volumes:
+      - hmdp-redis-data:/data
+
+  # Kafka 消息队列 (使用 Apache 官方镜像，启用 KRaft 模式，无需 ZooKeeper)
+  hmdp-kafka:
+    image: apache/kafka:latest
+    container_name: hmdp-kafka
+    restart: always
+    ports:
+      - "9092:9092"
+    environment: 
+      # KRaft 核心配置
+      - KAFKA_NODE_ID=1
+      - KAFKA_PROCESS_ROLES=broker,controller
+      - KAFKA_LISTENERS=PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093
+      - KAFKA_ADVERTISED_LISTENERS=PLAINTEXT://localhost:9092
+      - KAFKA_CONTROLLER_LISTENER_NAMES=CONTROLLER
+      - KAFKA_LISTENER_SECURITY_PROTOCOL_MAP=CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      - KAFKA_CONTROLLER_QUORUM_VOTERS=1@localhost:9093
+      # 减少冗余副本，适合单机运行
+      - KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR=1
+      - KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR=1
+      - KAFKA_TRANSACTION_STATE_LOG_MIN_ISR=1
+
+volumes:
+  hmdp-mysql-data:
+  hmdp-redis-data:
